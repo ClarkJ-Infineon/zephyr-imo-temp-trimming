@@ -26,6 +26,8 @@
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/drivers/gpio.h>
+#include <zephyr/irq.h>
+#include <zephyr/devicetree.h>
 
 /* Infineon PDL includes for direct hardware access */
 #include "cy_sar.h"
@@ -251,10 +253,13 @@ int main(void)
 	/* Disable SAR before reconfiguration */
 	Cy_SAR_Disable(SAR0);
 
-	/* Disable SAR interrupt to prevent Zephyr ISR from consuming EOS flag.
-	 * IRQ 22 = pass_interrupt_sar_IRQn for PSOC 4100T Plus.
+	/* Disable SAR EOS interrupt — Zephyr's ADC driver ISR
+	 * (ifx_sar_isr) clears the EOS status bit on interrupt, which
+	 * races with Cy_SAR_IsEndConversion() polling the same bit.
+	 * Two EOS consumers cannot coexist on the same SAR peripheral.
+	 * IRQ 22 = pass_interrupt_sar_IRQn on PSOC 4100T Plus (from DTS).
 	 */
-	NVIC_DisableIRQ((IRQn_Type)22);
+	irq_disable(DT_IRQ(DT_NODELABEL(adc0), irq));
 
 	sar_status = Cy_SAR_Init(SAR0, &sar_config);
 	if (sar_status != CY_SAR_SUCCESS) {
